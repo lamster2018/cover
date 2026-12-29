@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>3:4 排版选项预览</title>
+    <style>
+      /* 这 4 张是编辑器里「排版方式」的缩略图。**画法必须和编辑器一致**：
+         整幅照片铺满整个画布 + 纯文字压在照片上（白小字 / 黄大字），没有色块、没有小图区。
+         包围式是唯一的例外：品红底色 + 照片自己留透明边距（抠图），严格三层、不画边框层。
+         文案/字号/位置照抄 preview/index.html 里的默认值，改那边记得同步这边。
+         用法：?scale=0.5 生成 300×400，?only=2 只渲染第 2 张（方便逐张截屏）。 */
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        background: #eceef2;
+        display: flex;
+        gap: 28px;
+        padding: 28px;
+      }
+      .card {
+        position: relative;
+        width: 600px;
+        height: 800px;
+        background: #fff;
+        overflow: hidden;
+        flex: none;
+      }
+      .card.mag { background: #fb04c4; }               /* 包围式：最底层是品红纯色块 */
+
+      /* ---- 照片层：铺满整张画布 ---- */
+      .shot { position: absolute; inset: 0; }
+      .shot svg { width: 100%; height: 100%; display: block; }
+
+      /* ---- 文字层：照抄编辑器的字体/字号/颜色/阴影 ---- */
+      .txt { position: absolute; line-height: 1; white-space: nowrap; z-index: 2; }
+      .blk {
+        color: #fcfcfc;
+        text-shadow:
+          0 0 2px rgba(0, 0, 0, 0.6),
+          0 2px 7px rgba(0, 0, 0, 0.78),
+          0 5px 18px rgba(0, 0, 0, 0.5);
+        font-feature-settings: "halt" 1;
+      }
+      /* 顶部标题行：白小字 + 黄大字共用基线 */
+      .row { display: flex; align-items: baseline; gap: 0; }
+      .w1 {
+        font-family: "Songti SC", "STSong", serif; font-weight: 900;
+        font-size: 65px; color: #fcfcfc;
+        display: inline-block; transform: scaleY(0.92); transform-origin: 50% 88%;
+      }
+      .y1 {
+        font-family: "Xingkai SC", "HanziPen SC", sans-serif; font-weight: 400;
+        font-size: 90px; color: #fcfc7c; letter-spacing: -14.9px;
+        -webkit-text-stroke: 5px #fcfc7c;
+        position: relative; top: -9.5px;
+      }
+      .w2 { font-family: "PingFang SC", "Hiragino Sans GB", sans-serif; font-weight: 900; font-size: 65.3px; color: #fcfcfc; }
+      .y2 { font-family: "PingFang SC", "Hiragino Sans GB", sans-serif; font-weight: 900; font-size: 100.9px; color: #fcfc7c; }
+      .side { width: 240px; text-align: center; font-size: 24px; font-weight: 700; letter-spacing: 3px; line-height: 1.18; white-space: normal; }
+      .underline { position: absolute; z-index: 2; }
+
+      /* C字形：文字沿路径逐字排开、每个字按路径切线自己转（没有描边、没有阴影，
+         参考图就是这样）。路径、字号、转角全照抄 preview/index.html 的 c-shape。 */
+      .cur { position: absolute; left: 0; top: 0; z-index: 2; }
+      .cur i {
+        position: absolute; display: block; font-style: normal; white-space: pre;
+        width: 1em; height: 1em; line-height: 1em; text-align: center;
+        font-family: "PingFang SC", "Hiragino Sans GB", sans-serif; font-weight: 600;
+        text-shadow: none;
+      }
+
+      /* 叠压排版：顶部一行超高大字（米白、纵向拉 1.75 倍、斜切 −4°）排在人物**下面** ——
+         缩略图里的人物是抠好的透明切图，所以能看见「人物盖住字的下一截」的嵌入感；
+         底部两行白字带黑描边压在人物上面。参数照抄 preview/index.html 的 overlap
+         （那边有逐项实测注释），改那边记得同步这边。 */
+      .cur.behind { z-index: 0; }                      /* 和 .shot 同层，DOM 排在前面 → 被人物压住 */
+      /* 缩略图的一层底纹，代表「照片里的房间背景」；真人上传时这层由照片自己提供 */
+      .card.ovl { background: linear-gradient(180deg, #8d9aae, #e7ebf1 46%, #5b6678); }
+      .ovl-line {
+        position: absolute; white-space: nowrap; z-index: 2;
+        font-family: "PingFang SC", "Hiragino Sans GB", sans-serif;
+        font-weight: 900; font-size: 50px; color: #fff; letter-spacing: 3px;
+        /* -webkit-text-stroke 是居中描边，写 5px 才等于外扩 2.5px；paint-order 必须先描边再填色 */
+        -webkit-text-stroke: 5px #111; paint-order: stroke fill;
+      }
+      .ovl-line .bang { display: inline-block; font-size: 1.5em; transform: scaleX(1.6); transform-origin: 0 50%; }
+      .ovl-l1 {
+        display: flex; align-items: center;
+        transform: translateY(-50%) rotate(-7.6deg); transform-origin: 0 50%;
+      }
+      .ovl-l1 .emo { margin-left: -18px; font-size: 103px; line-height: 1; }
+      .ovl-l2 { transform: translateY(-50%); }
+      .ovl-wave { position: absolute; overflow: visible; }
+      .ovl-wave path { fill: none; stroke: #ffe100; stroke-width: 6.5; stroke-linecap: round; }
+
+      /* 包围式：黄绿粗宋体长体 */
+      .sur { position: absolute; line-height: 1; color: #a0fd24; z-index: 2;
+        font-family: "Songti SC", "STSong", serif; font-weight: 900; }
+      .tx { display: inline-block; width: max-content; white-space: nowrap; transform-origin: left top; }
+      .sur-title .tx { font-size: 106.4px; transform: scaleY(1.2374); }
+      .sur-mid   .tx { font-size: 71.5px;  transform: scaleY(1.33); }
+      .sur-bot   .tx { font-size: 66.2px;  transform: scaleY(1.3686); }
+      .sur-stack .tx {
+        display: block; width: 100%; text-align: center; white-space: normal;
+        font-family: "Helvetica Neue", Arial, sans-serif; font-weight: 700;
+        font-size: 14.4px; line-height: 17.8px;      /* 行距要除以 scaleY，否则拉伸后三行散开 */
+        transform: scaleY(1.53); transform-origin: center top;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- 照片占位：整幅铺满的「人像照」示意（真人照片 + 深色人像剪影） -->
+    <svg width="0" height="0" style="position: absolute">
+      <defs>
+        <linearGradient id="pg" x1="0" y1="0" x2="0.35" y2="1">
+          <stop offset="0" stop-color="#93a1b5" />
+          <stop offset="0.42" stop-color="#dfe4ec" />
+          <stop offset="1" stop-color="#5b6678" />
+        </linearGradient>
+        <radialGradient id="pv" cx="0.5" cy="0.42" r="0.78">
+          <stop offset="0.55" stop-color="#000" stop-opacity="0" />
+          <stop offset="1" stop-color="#000" stop-opacity="0.42" />
+        </radialGradient>
+      </defs>
+      <!-- 全身铺满的「照片」：底纹 + 人像剪影 + 暗角 -->
+      <symbol id="pic" viewBox="0 0 600 800" preserveAspectRatio="xMidYMid slice">
+        <rect width="600" height="800" fill="url(#pg)" />
+        <!-- 背景里两团虚焦亮块，让占位图更像一张照片而不是纯色卡 -->
+        <ellipse cx="112" cy="176" rx="132" ry="96" fill="#ffffff" opacity="0.3" />
+        <ellipse cx="518" cy="286" rx="96" ry="150" fill="#ffffff" opacity="0.18" />
+        <circle cx="300" cy="322" r="116" fill="#485466" opacity="0.9" />
+        <path d="M104 800 C104 596, 198 502, 300 502 C402 502, 496 596, 496 800 Z" fill="#485466" opacity="0.9" />
+        <rect width="600" height="800" fill="url(#pv)" />
+      </symbol>
+      <!-- 抠好的透明 PNG：只有中间主体不透明，四周是透明边距（露出底下的品红） -->
+      <symbol id="cut" viewBox="0 0 600 800" preserveAspectRatio="none">
+        <rect width="600" height="800" fill="url(#pg)" />
+        <circle cx="300" cy="332" r="112" fill="#485466" opacity="0.92" />
+        <path d="M116 800 C116 606, 206 516, 300 516 C394 516, 484 606, 484 800 Z" fill="#485466" opacity="0.92" />
+        <rect width="600" height="800" fill="url(#pv)" />
+      </symbol>
+      <!-- 叠压排版用的人像切图：**四周透明**（背景是卡片自己的渐变），只有人的部分是实的。
+           这正是「上传抠好的透明 PNG」时编辑器里看到的样子 —— 字压在它下面透不出来一半。 -->
+      <symbol id="cutp" viewBox="0 0 600 800">
+        <ellipse cx="300" cy="300" rx="108" ry="128" fill="#2b2f38" />
+        <ellipse cx="300" cy="318" rx="84" ry="100" fill="#e9c6a5" />
+        <path d="M 216 268 C 236 214, 364 214, 384 268 C 340 244, 260 244, 216 268 Z" fill="#2b2f38" />
+        <path d="M 150 800 C 150 566, 232 476, 300 476 C 368 476, 450 566, 450 800 Z" fill="#20242c" />
+        <path d="M 196 620 C 146 552, 124 494, 118 430" fill="none" stroke="#e9c6a5" stroke-width="52" stroke-linecap="round" />
+        <path d="M 404 620 C 454 552, 476 494, 482 430" fill="none" stroke="#e9c6a5" stroke-width="52" stroke-linecap="round" />
+      </symbol>
+    </svg>
+
+    <svg width="0" height="0" style="position: absolute">
+      <symbol id="uline" viewBox="0 0 290 40">
+        <path
+          d="M 12.9 9.1 C 22 10.3, 33 11.7, 45 11.6 C 62 11.4, 84 10.5, 102.1 9.4 C 116 8.6, 128 9.4, 138 10.2"
+          fill="none" stroke="#fcfc7c" stroke-width="3.4" stroke-linecap="round"
+        />
+        <path
+          d="M 113.6 12.7 C 108 16.5, 104.5 18.5, 105.7 21.2 C 107.9 25.5, 125 27.2, 145 26.9
+                 C 170 26.5, 200 24.3, 230.7 24.4 C 250 24.5, 268 27, 277.1 31.2
+                 C 280.5 25.5, 274 14.5, 272.1 7.7"
+          fill="none" stroke="#fcfc7c" stroke-width="4.2" stroke-linecap="round"
+        />
+      </symbol>
+    </svg>
+
+    <!-- ① 上中下排版 -->
+    <div class="card" data-card="1">
+      <div class="shot"><svg><use href="#pic" /></svg></div>
+      <div class="txt blk row" style="left: 20px; top: 23px">
+        <span class="w1">3招教你</span><span class="y1">无痛学习！</span>
+      </div>
+      <svg class="underline" style="left: 255px; top: 100px; width: 290px; height: 40px"><use href="#uline" /></svg>
+      <div class="txt blk w2" style="left: 21px; top: 595px">雅思听力&amp;阅读</div>
+      <div class="txt blk y2" style="left: 16px; top: 672px">如何自学9分</div>
+    </div>
+
+    <!-- ② 包围式排版：品红底 → 抠图（四周透明边距）→ 文字 -->
+    <div class="card mag" data-card="2">
+      <!-- 抠图铺满整张画布，中间不透明、四周透明 —— 透明处透出品红就是那圈「包围」 -->
+      <div class="shot">
+        <svg viewBox="0 0 600 800" preserveAspectRatio="none">
+          <g transform="translate(27.3 115.9) scale(0.9090 0.7228)">
+            <use href="#cut" />
+          </g>
+          <!-- 举起的手臂伸出照片、压在右侧品红上（参考图的「人物出框」效果） -->
+          <path
+            d="M 474 646 C 524 626, 562 566, 580 476"
+            fill="none" stroke="#485466" stroke-width="46" stroke-linecap="round" opacity="0.92"
+          />
+        </svg>
+      </div>
+      <div class="sur sur-title" style="left: 17.2px; top: 8.25px"><span class="tx">无痛学习！</span></div>
+      <div class="sur sur-mid" style="left: 91.8px; top: 593.05px"><span class="tx">高效</span></div>
+      <div class="sur sur-mid" style="left: 291.4px; top: 593.05px"><span class="tx">自律</span></div>
+      <div class="sur sur-stack" style="left: 233.8px; top: 602px; width: 60px"><span class="tx">JIAN<br />#YI<br />SYR</span></div>
+      <div class="sur sur-bot" style="left: 1.2px; top: 705.9px"><span class="tx">如何自学9分</span></div>
+    </div>
+
+    <!-- ③ C字形排版 -->
+    <div class="card" data-card="3">
+      <div class="shot"><svg><use href="#pic" /></svg></div>
+      <div class="cur" id="cur3"></div>
+    </div>
+
+    <!-- ④ 叠压排版：顶部一行超高大字在人物**后面**（嵌入感），底部两行描边白字在人物前面 -->
+    <div class="card ovl" data-card="4">
+      <div class="cur behind" id="cur4"></div>
+      <div class="shot"><svg><use href="#cutp" /></svg></div>
+      <div class="ovl-line ovl-l1" style="left: 49px; top: 663.5px">
+        <span>新房家装分享</span><span class="emo">😄</span>
+      </div>
+      <div class="ovl-line ovl-l2" style="left: 185px; top: 710px">装修小白必备<span class="bang">!!</span></div>
+      <svg class="ovl-wave" style="left: 277px; top: 728px; width: 236px; height: 24px" viewBox="0 0 236 24">
+        <path d="M 0 12.00 L 4 8.50 L 8 5.94 L 12 5.00 L 16 5.94 L 20 8.50 L 24 12.00 L 28 15.50 L 32 18.06 L 36 19.00 L 40 18.06 L 44 15.50 L 48 12.00 L 52 8.50 L 56 5.94 L 60 5.00 L 64 5.94 L 68 8.50 L 72 12.00 L 76 15.50 L 80 18.06 L 84 19.00 L 88 18.06 L 92 15.50 L 96 12.00 L 100 8.50 L 104 5.94 L 108 5.00 L 112 5.94 L 116 8.50 L 120 12.00 L 124 15.50 L 128 18.06 L 132 19.00 L 136 18.06 L 140 15.50 L 144 12.00 L 148 8.50 L 152 5.94 L 156 5.00 L 160 5.94 L 164 8.50 L 168 12.00 L 172 15.50 L 176 18.06 L 180 19.00 L 184 18.06 L 188 15.50 L 192 12.00 L 196 8.50 L 200 5.94 L 204 5.00 L 208 5.94 L 212 8.50 L 216 12.00 L 220 15.50 L 224 18.06 L 228 19.00 L 232 18.06 L 236 15.50" />
+      </svg>
+    </div>
+
+    <script>
+      /* C字形缩略图：和 preview/index.html 的 c-shape 是同一套路径与参数
+         （那边有逐项实测的注释），文案也照抄编辑器默认值 —— 改那边记得同步这边。 */
+      (() => {
+        const DEG = 180 / Math.PI;
+        /* curve(t) → {x, y, a}，a 是切线角（度，屏幕坐标顺时针为正） */
+        function toPath(curve, n) {
+          const pts = [];
+          for (let i = 0; i <= n; i++) pts.push(curve(i / n));
+          const acc = [0];
+          for (let i = 1; i <= n; i++) acc.push(acc[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+          return {
+            L: acc[n],
+            at(s) {
+              s = Math.max(0, Math.min(acc[n], s));
+              let lo = 0, hi = n;
+              while (lo < hi) { const m = (lo + hi) >> 1; if (acc[m] < s) lo = m + 1; else hi = m; }
+              const i = Math.max(1, lo), f = (s - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]);
+              const A = pts[i - 1], B = pts[i];
+              let da = B.a - A.a;
+              if (da > 180) da -= 360; else if (da < -180) da += 360;
+              return { x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f, a: A.a + da * f };
+            },
+          };
+        }
+        function arcPath(cx, cy, R, a0, a1) {
+          const sgn = Math.sign(a1 - a0) || 1;
+          return toPath((t) => {
+            const a = a0 + (a1 - a0) * t, r = a / DEG;
+            return { x: cx + R * Math.cos(r), y: cy + R * Math.sin(r), a: a + 90 * sgn };
+          }, 240);
+        }
+        function linePath(A, B) {
+          const a = Math.atan2(B[1] - A[1], B[0] - A[0]) * DEG;
+          return toPath((t) => ({ x: A[0] + (B[0] - A[0]) * t, y: A[1] + (B[1] - A[1]) * t, a }), 8);
+        }
+        function cornerPath(A, C, B, r) {
+          const dir = (p, q) => { const d = [q[0] - p[0], q[1] - p[1]], L = Math.hypot(d[0], d[1]); return [d[0] / L, d[1] / L]; };
+          const u1 = dir(A, C), u2 = dir(C, B);
+          const p1 = [C[0] - u1[0] * r, C[1] - u1[1] * r], p2 = [C[0] + u2[0] * r, C[1] + u2[1] * r];
+          let n1 = [-u1[1], u1[0]];
+          if (u2[0] * n1[0] + u2[1] * n1[1] <= 0) n1 = [u1[1], -u1[0]];
+          const O = [p1[0] + n1[0] * r, p1[1] + n1[1] * r];
+          const a1 = Math.atan2(p1[1] - O[1], p1[0] - O[0]), a2 = Math.atan2(p2[1] - O[1], p2[0] - O[0]);
+          let sw = a2 - a1;
+          while (sw > Math.PI) sw -= 2 * Math.PI;
+          while (sw < -Math.PI) sw += 2 * Math.PI;
+          const L1 = Math.hypot(p1[0] - A[0], p1[1] - A[1]), La = r * Math.abs(sw), L2 = Math.hypot(B[0] - p2[0], B[1] - p2[1]);
+          const tot = L1 + La + L2;
+          const ta = Math.atan2(u1[1], u1[0]) * DEG, tb = Math.atan2(u2[1], u2[0]) * DEG;
+          return toPath((t) => {
+            const s = t * tot;
+            if (s <= L1) return { x: A[0] + u1[0] * s, y: A[1] + u1[1] * s, a: ta };
+            if (s <= L1 + La) {
+              const a = a1 + sw * ((s - L1) / La);
+              return { x: O[0] + r * Math.cos(a), y: O[1] + r * Math.sin(a), a: a * DEG + 90 * Math.sign(sw) };
+            }
+            const s2 = s - L1 - La;
+            return { x: p2[0] + u2[0] * s2, y: p2[1] + u2[1] * s2, a: tb };
+          }, 400);
+        }
+        const F = "'Smiley Sans Oblique','Hiragino Sans GB','PingFang SC',sans-serif";
+        const P = {
+          top: linePath([0, 96.85], [600, 140.35]),
+          side: cornerPath([350, 284], [510, 284], [510, 650], 30),
+          sub: arcPath(148.1, 789.7, 155.2, -132, -30),
+          bot: linePath([0, 738.8], [600, 738.8]),
+        };
+        /* 这一组是**照抄 preview/index.html 的 c-shape**（那边有逐项实测注释）。
+           缩略图特意用参考图的原文案（参考图 - 缩略图 - 编辑器三处的排布才对得起来），
+           不是编辑器里的默认文案 —— 默认那几串更长，字号得另标一套，先不混。 */
+        const BLOCKS = [
+          { text: '无痛学习', path: 'top', from: 39, adv: 128.5, size: 158, stroke: 5, font: F,
+            color: '#ffffff', rot0: -9.5, rot1: 9.5, skew: -8, squeeze: 0.86 },
+          { text: '3招教你', path: 'side', from: 2.2, adv: 153, size: 138, stroke: 4, font: F,
+            numSize: 0.75, numSq: 0.93,
+            color: '#3cffff', rot0: 0, rot1: -6, skew: -4, squeeze: 0.965 },
+          { text: '听力&阅读', path: 'sub', from: 14, adv: 47, maxArc: 240, size: 37, stroke: 3, font: F,
+            color: '#ffffff', rotK: 1, skew: -8, squeeze: 0.81 },
+          /* rotK: 0 不能省 —— 少了它 a = tilt + p.a * undefined = NaN，
+             rotate(NaNdeg) 会让整个 transform 变成无效值被丢掉（translate(-50%,-50%) 也没了），
+             这一行的字就会以左上角定位、整行往右下偏半个字号。 */
+          { text: '雅思英语自学', path: 'bot', from: 40.5, adv: 86, size: 89, stroke: 4, font: F,
+            color: '#3cffff', color2: '#ffffff', split: 0.67, rotK: 0, tilt: -5, skew: -8, squeeze: 0.99 },
+        ];
+        const host = document.getElementById('cur3');
+        if (!host) return;
+        const wide = (c) => (c.charCodeAt(0) < 256 ? 0.56 : 1);
+        BLOCKS.forEach((b) => {
+          const path = P[b.path], list = [...b.text];
+          const cut = b.split ? Math.round(list.length * b.split) : list.length;
+          const place = (size, adv) => {
+            let s = b.from;
+            return list.map((c, i) => {
+              /* 半角字符（参考图那个「3」）单独缩字号 + 再横向压一次：
+                 Hiragino 的数字按全角宽算，直接排会和参考图差一大圈。 */
+              const asc = c.charCodeAt(0) < 256;
+              const sz = (asc && b.numSize) ? size * b.numSize : size;
+              const sq = (asc && b.numSq) ? b.squeeze * b.numSq : b.squeeze;
+              const w = adv * wide(c), p = path.at(s + w / 2);
+              s += w;
+              const a = (b.rot0 !== undefined)
+                ? b.rot0 + (b.rot1 - b.rot0) * (list.length > 1 ? i / (list.length - 1) : 0)
+                : (b.tilt || 0) + p.a * b.rotK;
+              return { c, x: p.x, y: p.y, size: sz, sq, a, color: i < cut ? b.color : (b.color2 || b.color) };
+            });
+          };
+          let size = b.size, adv = b.adv;
+          const span = list.reduce((s, c) => s + b.adv * wide(c), 0);
+          const arcK = b.maxArc ? Math.min(1, b.maxArc / Math.max(1, span)) : 1;
+          let cs = place(size, adv);
+          for (let k = 0; k < 3; k++) {
+            cs = place(size, adv);
+            const r = size * 0.5 * Math.max(1, b.squeeze);
+            let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+            cs.forEach((c) => {
+              x0 = Math.min(x0, c.x - r); x1 = Math.max(x1, c.x + r);
+              y0 = Math.min(y0, c.y - r); y1 = Math.max(y1, c.y + r);
+            });
+            const f = Math.min(1, arcK, (600 - 12) / Math.max(1, x1 - x0), (800 - 12) / Math.max(1, y1 - y0));
+            if (f > 0.995 || k === 2) break;
+            size *= f; adv *= f;
+          }
+          cs.forEach((ch) => {
+            const i = document.createElement('i');
+            i.textContent = ch.c;
+            if (b.font) i.style.fontFamily = b.font;
+            i.style.left = ch.x.toFixed(2) + 'px';
+            i.style.top = ch.y.toFixed(2) + 'px';
+            i.style.fontSize = ch.size.toFixed(2) + 'px';
+            i.style.color = ch.color;
+            /* 同色描边把笔画喂粗（参考图是得意黑那种超粗黑体，系统字体最粗也细一圈） */
+            if (b.stroke) i.style.webkitTextStroke = b.stroke + 'px ' + ch.color;
+            i.style.transform = 'translate(-50%, -50%) rotate(' + ch.a.toFixed(2) + 'deg)'
+              + ' skewX(' + b.skew + 'deg) scaleX(' + ch.sq + ')';
+            host.appendChild(i);
+          });
+        });
+      })();
+    </script>
+
+    <script>
+      /* 叠压排版顶部那行超高大字：位置照抄 preview/index.html 的 layoutCurve（spread 版）。
+         spread=561.5 表示「四个字的墨迹总宽 561.5、字数变了行宽不变」，所以字心是算出来的：
+         inkW = 146.8 × 0.91（PingFang 字面墨迹宽/字号）→ 每字步进 (561.5−inkW)/3 = 142.64，
+         首字心 = spreadX 18.5 + inkW/2 − 步进/2 = 85.29，后面依次 +142.64。y=152 是那条水平路径。 */
+      (() => {
+        const host = document.getElementById('cur4');
+        if (!host) return;
+        const SIZE = 146.8, ADV = (561.5 - SIZE * 0.91) / 3, X0 = 18.5 + SIZE * 0.91 / 2 - ADV / 2;
+        [...'装修攻略'].forEach((c, i) => {
+          const el = document.createElement('i');
+          el.textContent = c;
+          el.style.left = (X0 + ADV * (i + 0.5)).toFixed(2) + 'px';
+          el.style.top = '152px';
+          el.style.fontSize = SIZE.toFixed(2) + 'px';
+          el.style.color = '#fffae9';
+          /* 先 scaleY(1.75) 把字拉高，再 skewX(−4°)：斜切是在「已经被拉长」的坐标系里做的，
+             所以视觉倾角 ≈ atan(tan4° × 1.75) ≈ 7°，正好是参考图那个「又高又斜」的样。 */
+          el.style.transform = 'translate(-50%, -50%) skewX(-4deg) scaleX(1) scaleY(1.75)';
+          host.appendChild(el);
+        });
+      })();
+    </script>
+
+    <script>
+      // ?scale=0.5 → 整页等比缩放，让 300×400 在浏览器里原生渲染（文字不糊）
+      const q = new URLSearchParams(location.search);
+      const scale = parseFloat(q.get('scale') || '1');
+      if (scale && scale !== 1) document.documentElement.style.zoom = scale;
+      // ?only=2 → 只保留第 2 张卡片（逐张截屏时用，省掉裁剪）
+      const only = q.get('only');
+      if (only) {
+        document.querySelectorAll('.card').forEach((c) => {
+          if (c.dataset.card !== only) c.remove();
+        });
+        document.body.style.padding = '0';
+        document.body.style.background = 'none';
+      }
+      window.__ready = true;
+    </script>
+  </body>
+</html>
